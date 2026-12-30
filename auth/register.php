@@ -1,46 +1,67 @@
 
 <?php
-include __DIR__ . '/../config/database.php';
-include __DIR__ .'/../includes/header.php';
-
 session_start();
+
+require_once __DIR__ . '/../config/database.php';
 
 $conn = connect_db();
 $errors = [];
 
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
+// Check if user already logged in
+if (!empty($_SESSION['user_id'])) {
+    $role = strtolower($_SESSION['role'] ?? 'user');
+
+    if ($role === 'admin') {
+        header("Location: ../dashboard.php");
+    } else {
+        header("Location: ../user/index.php");
+    }
+    exit;
+}
+
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $username = trim($_POST["username"] ?? "");
     $email = trim($_POST["email"] ?? "");
     $password = $_POST["password"] ?? "";
     $confirm_password = $_POST["confirm_password"] ?? "";
 
-    // 1. Check empty fields
-    if (empty($username) || empty($email) || empty($password) || empty($confirm_password)) {
+    // 1. Validate empty fields
+    if (
+        empty($username) ||
+        empty($email) ||
+        empty($password) ||
+        empty($confirm_password)
+    ) {
         $errors[] = "All fields are required.";
     }
 
-    // 2. Check password match
+    // 2. Validate username
+    if (!empty($username) && strlen($username) < 3) {
+        $errors[] = "Username must be at least 3 characters.";
+    }
+
+    // 3. Validate email
+    if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = "Invalid email address.";
+    }
+
+    // 4. Validate password match
     if ($password !== $confirm_password) {
         $errors[] = "Password and Confirm Password do not match.";
     }
 
-    // 3. Check password length
-    if (strlen($password) < 8) {
+    // 5. Validate password length
+    if (!empty($password) && strlen($password) < 8) {
         $errors[] = "Password must be at least 8 characters.";
     }
 
-    // 4. Check email format
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = "Invalid email address.";
-    }
-
-    // Continue only if there are no errors
+    // Continue if no errors
     if (empty($errors)) {
 
-        // 5. Check duplicate email
+        // 6. Check duplicate email
         $stmt = $conn->prepare(
-            "SELECT id FROM users WHERE email = ?"
+            "SELECT id FROM users WHERE email = ? LIMIT 1"
         );
 
         if (!$stmt) {
@@ -52,24 +73,26 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $stmt->store_result();
 
         if ($stmt->num_rows > 0) {
-
             $errors[] = "Email already registered.";
-
         }
 
         $stmt->close();
 
-        // 6. Insert user
+        // 7. Insert new user
         if (empty($errors)) {
 
-            // Hash password
             $hashedpassword = password_hash(
                 $password,
                 PASSWORD_DEFAULT
             );
 
-            $sql = "INSERT INTO users (username, email, password)
-                    VALUES (?, ?, ?)";
+            // Default role = user
+            $role = "user";
+            $status = "active";
+
+            $sql = "INSERT INTO users
+                    (username, email, password, role, status)
+                    VALUES (?, ?, ?, ?, ?)";
 
             $stmt = $conn->prepare($sql);
 
@@ -78,22 +101,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
 
             $stmt->bind_param(
-                "sss",
+                "sssss",
                 $username,
                 $email,
-                $hashedpassword
+                $hashedpassword,
+                $role,
+                $status
             );
 
-            if (!$stmt->execute()) {
-                die("Registration failed: " . $stmt->error);
+            if ($stmt->execute()) {
+
+                $stmt->close();
+                $conn->close();
+
+                header("Location: login.php?success=registered");
+                exit;
+
+            } else {
+                $errors[] = "Registration failed. Please try again.";
             }
 
             $stmt->close();
-            $conn->close();
-
-            // Redirect to login
-            header("location: login.php");
-            exit;
         }
     }
 }
@@ -103,15 +131,18 @@ $conn->close();
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Register | UniManager</title>
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
+          rel="stylesheet">
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css"
+          rel="stylesheet">
 
     <style>
         body {
@@ -154,6 +185,7 @@ $conn->close();
             background: #2563eb;
             color: white;
             padding: 12px;
+            border: none;
         }
 
         .btn-register:hover {
@@ -161,6 +193,7 @@ $conn->close();
             color: white;
         }
     </style>
+
 </head>
 
 <body>
@@ -169,6 +202,7 @@ $conn->close();
 
     <div class="register-card mx-auto">
 
+        <!-- Header -->
         <div class="text-center mb-4">
 
             <div class="logo mb-3">
@@ -185,35 +219,64 @@ $conn->close();
 
         </div>
 
-         
+        <!-- Display Errors -->
+        <?php if (!empty($errors)): ?>
 
+            <div class="alert alert-danger">
+
+                <ul class="mb-0">
+                    <?php foreach ($errors as $error): ?>
+                        <li>
+                            <?= htmlspecialchars($error) ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+
+            </div>
+
+        <?php endif; ?>
+
+        <!-- Register Form -->
         <form method="POST" action="">
 
             <!-- Username -->
             <div class="mb-3">
-                <label class="form-label fw-semibold">Username</label>
+
+                <label class="form-label fw-semibold">
+                    Username
+                </label>
 
                 <input type="text"
                        name="username"
                        class="form-control"
                        placeholder="Enter username"
+                       value="<?= htmlspecialchars($username ?? '') ?>"
                        required>
+
             </div>
 
             <!-- Email -->
             <div class="mb-3">
-                <label class="form-label fw-semibold">Email Address</label>
+
+                <label class="form-label fw-semibold">
+                    Email Address
+                </label>
 
                 <input type="email"
                        name="email"
                        class="form-control"
                        placeholder="Enter email address"
+                       value="<?= htmlspecialchars($email ?? '') ?>"
                        required>
+
             </div>
 
             <!-- Password -->
             <div class="mb-3">
-                <label class="form-label fw-semibold">Password</label>
+
+                <label class="form-label fw-semibold">
+                    Password
+                </label>
 
                 <input type="password"
                        name="password"
@@ -221,11 +284,15 @@ $conn->close();
                        placeholder="Enter password"
                        minlength="8"
                        required>
+
             </div>
 
             <!-- Confirm Password -->
             <div class="mb-3">
-                <label class="form-label fw-semibold">Confirm Password</label>
+
+                <label class="form-label fw-semibold">
+                    Confirm Password
+                </label>
 
                 <input type="password"
                        name="confirm_password"
@@ -233,25 +300,32 @@ $conn->close();
                        placeholder="Confirm password"
                        minlength="8"
                        required>
+
             </div>
 
-            
-
             <!-- Submit -->
-            <button type="submit" class="btn btn-register w-100">
+            <button type="submit"
+                    class="btn btn-register w-100">
+
                 <i class="bi bi-person-plus-fill me-2"></i>
                 Register
+
             </button>
 
         </form>
 
+        <!-- Login Link -->
         <div class="text-center mt-4">
-            <span class="text-muted">Already have an account?</span>
+
+            <span class="text-muted">
+                Already have an account?
+            </span>
 
             <a href="login.php"
                class="text-primary fw-semibold text-decoration-none">
                 Login
             </a>
+
         </div>
 
         <hr>
@@ -263,6 +337,7 @@ $conn->close();
     </div>
 
 </div>
+   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 
 </body>
 </html>

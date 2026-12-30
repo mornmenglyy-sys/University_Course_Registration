@@ -11,7 +11,7 @@ $error = "";
 // Check if already logged in
 if (isset($_SESSION['user_id'])) {
 
-    header("Location: ../dashboard.php");
+    header("Location:/Project_University_Course_Registration/admin/dashborad.php");
     exit;
 
     // $role = strtolower($_SESSION['role'] ?? '');

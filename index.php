@@ -536,7 +536,7 @@
             <a href="#home" class="nav-item">Home</a>
             <a href="#features" class="nav-item">Features</a>
             <a href="#about" class="nav-item">About</a>
-            <a href="/projectschool/School_management_7_8/auth/login.php" class="btn btn-primary">
+            <a href="auth/login.php" class="btn btn-primary">
                 <i class="bi bi-box-arrow-in-right"></i>
                 Login
             </a>
@@ -570,7 +570,7 @@
 
                 <div class="hero-buttons">
 
-                    <a href="projectschool/School_management_7_8/auth/login.php" class="btn btn-primary">
+                    <a href="auth/login.php" class="btn btn-primary">
                         Get Started
                         <i class="bi bi-arrow-right"></i>
                     </a>
@@ -759,7 +759,7 @@
                 Sign in to access your school management portal.
             </p>
 
-            <a href="/../Project_University_Course_Registration/auth/login.php" class="btn btn-primary">
+            <a href="auth/login.php" class="btn btn-primary">
                 <i class="bi bi-box-arrow-in-right"></i>
                 Login to Your Account
             </a>
